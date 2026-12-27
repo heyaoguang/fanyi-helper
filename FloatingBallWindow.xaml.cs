@@ -1,12 +1,16 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace FanyiHelper;
 
 public partial class FloatingBallWindow : Window
 {
     private readonly App _app;
+    private readonly ImageSource _ballOnImage;
+    private readonly ImageSource _ballOffImage;
     private bool _dragging;
     private bool _moved;
     private System.Drawing.Point _dragStartPx;
@@ -18,11 +22,39 @@ public partial class FloatingBallWindow : Window
     {
         InitializeComponent();
         _app = app;
+        _ballOnImage = new BitmapImage(new Uri("pack://application:,,,/Assets/ball_on.png"));
+        _ballOffImage = new BitmapImage(new Uri("pack://application:,,,/Assets/ball_off.png"));
         MouseLeftButtonDown += OnMouseLeftButtonDown;
         MouseMove += OnMouseMove;
         MouseLeftButtonUp += OnMouseLeftButtonUp;
         MouseRightButtonUp += OnMouseRightButtonUp;
         LostMouseCapture += (_, _) => { _dragging = false; };
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+
+        // 点击悬浮球时不抢走当前窗口焦点：既避免打断正在阅读/选词的网页，
+        // 也避免右键时网页因失焦先把下拉框收起来。
+        int exStyle = NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+        NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE,
+            exStyle | NativeMethods.WS_EX_NOACTIVATE | NativeMethods.WS_EX_TOOLWINDOW);
+
+        var source = HwndSource.FromHwnd(hwnd);
+        source?.AddHook(BallWndProc);
+    }
+
+    private IntPtr BallWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == NativeMethods.WM_MOUSEACTIVATE)
+        {
+            handled = true;
+            return new IntPtr(NativeMethods.MA_NOACTIVATE);
+        }
+        return IntPtr.Zero;
     }
 
     public void InitializePosition()
@@ -75,13 +107,11 @@ public partial class FloatingBallWindow : Window
 
     public void UpdateState(bool enabled)
     {
+        BallImage.Source = enabled ? _ballOnImage : _ballOffImage;
         StateText.Text = enabled ? "开" : "关";
-        BallFill.Color = enabled
-            ? Color.FromRgb(34, 165, 89)
-            : Color.FromRgb(122, 130, 142);
         ToolTip = enabled
-            ? "划词翻译：已开启\n左键单击：关闭划词翻译\n右键单击：框选截图翻译\n按住左键拖动：移动位置"
-            : "划词翻译：已关闭\n左键单击：开启划词翻译\n右键单击：框选截图翻译\n按住左键拖动：移动位置";
+            ? "划词翻译：已开启\nF9：框选截图翻译\n左键单击：关闭划词翻译\n右键单击：框选截图翻译\n按住左键拖动：移动位置"
+            : "划词翻译：已关闭\n左键单击：开启划词翻译\nF9：开启后可用于截图翻译\n右键单击：框选截图翻译\n按住左键拖动：移动位置";
     }
 
     private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

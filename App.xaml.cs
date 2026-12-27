@@ -15,6 +15,8 @@ public partial class App : Application
     private TranslationPopupWindow? _popup;
     private GlobalMouseHook? _mouseHook;
     private GlobalKeyboardHook? _keyboardHook;
+    private GlobalHotkey? _screenshotHotkey;
+    private bool _hotkeyConflictNotified;
     private SettingsWindow? _settingsWindow;
     private ToastWindow? _toast;
     private ScreenshotOverlayWindow? _overlay;
@@ -107,9 +109,11 @@ public partial class App : Application
 
         CreateTray();
         InstallHooks();
+        SetupScreenshotHotkey();
 
         if (Settings.ShowBall) ShowBall();
         UpdateTrayState();
+        UpdateScreenshotHotkey();
 
         SessionEnding += (_, _) => ExitApp();
 
@@ -149,6 +153,49 @@ public partial class App : Application
         _keyboardHook.EscapePressed += () =>
             Dispatcher.BeginInvoke(new Action(HandleGlobalEscape));
         _keyboardHook.Install();
+    }
+
+    private void SetupScreenshotHotkey()
+    {
+        _screenshotHotkey = new GlobalHotkey();
+        _screenshotHotkey.Pressed += () =>
+            Dispatcher.BeginInvoke(new Action(HandleScreenshotHotkey));
+    }
+
+    /// <summary>F9 仅在划词翻译开启时注册/生效，关闭时立刻注销，不占用系统里的 F9。</summary>
+    private void UpdateScreenshotHotkey()
+    {
+        if (_screenshotHotkey == null || _exiting) return;
+
+        bool shouldRegister = Settings.TranslationEnabled;
+        if (shouldRegister)
+        {
+            if (!_screenshotHotkey.IsRegistered)
+            {
+                bool ok = _screenshotHotkey.Register();
+                if (ok)
+                {
+                    _hotkeyConflictNotified = false;
+                }
+                else if (!_hotkeyConflictNotified)
+                {
+                    _hotkeyConflictNotified = true;
+                    ShowToast("F9 已被其他程序占用，右键悬浮球仍可截图。", 3.0);
+                }
+            }
+        }
+        else
+        {
+            _screenshotHotkey.Unregister();
+            _hotkeyConflictNotified = false;
+        }
+    }
+
+    private void HandleScreenshotHotkey()
+    {
+        if (_exiting || _screenshotMode || _overlay != null) return;
+        if (!Settings.TranslationEnabled) return;
+        StartScreenshotMode();
     }
 
     // ---------------- 悬浮球与状态 ----------------
@@ -196,6 +243,7 @@ public partial class App : Application
         SaveSettings();
         _ball?.UpdateState(Settings.TranslationEnabled);
         UpdateTrayState();
+        UpdateScreenshotHotkey();
 
         if (!Settings.TranslationEnabled)
         {
@@ -304,6 +352,7 @@ public partial class App : Application
         else HideBall();
         _ball?.UpdateState(Settings.TranslationEnabled);
         UpdateTrayState();
+        UpdateScreenshotHotkey();
 
         if (missingKey) ShowToast("设置已保存。尚未填写翻译 API Key，在线翻译暂不可用。", 3.2);
         else ShowToast("设置已保存");
@@ -550,7 +599,7 @@ public partial class App : Application
                 return;
             }
 
-            _ = ProcessScreenshotBitmapAsync(cropped);
+            _ = ProcessScreenshotBitmapAsync(cropped, rectPx);
         }), DispatcherPriority.Send);
     }
 
@@ -570,17 +619,19 @@ public partial class App : Application
         }), DispatcherPriority.Send);
     }
 
-    private async Task ProcessScreenshotBitmapAsync(System.Drawing.Bitmap? bmp)
+    private async Task ProcessScreenshotBitmapAsync(System.Drawing.Bitmap? bmp, System.Drawing.Rectangle anchorPx)
     {
         if (bmp == null) return;
+        ScreenshotResultWindow? win = null;
         try
         {
+            // 框选完成后立刻在选区正下方显示卡片，再开始 OCR，避免用户等待时没有反馈。
+            win = OpenScreenshotResultWindow(anchorPx);
+            win.ShowRecognizing();
+
             if (_ocr == null)
             {
-                bmp.Dispose();
-                bmp = null;
-                var noOcrWin = OpenScreenshotResultWindow("");
-                noOcrWin.ShowInfo("本地 OCR 不可用：" + (_ocrInitError ?? "未安装英文 OCR 语言包。"));
+                win.ShowInfo("本地 OCR 不可用：" + (_ocrInitError ?? "未安装英文 OCR 语言包。"));
                 return;
             }
 
@@ -592,8 +643,7 @@ public partial class App : Application
             catch (Exception ex)
             {
                 Logger.Error("OCR 识别", ex);
-                var errWin = OpenScreenshotResultWindow("");
-                errWin.ShowInfo("OCR 识别失败：" + ex.Message);
+                if (win.IsVisible) win.ShowInfo("OCR 识别失败：" + ex.Message);
                 return;
             }
             finally
@@ -602,7 +652,8 @@ public partial class App : Application
                 bmp = null;
             }
 
-            var win = OpenScreenshotResultWindow(ocrText);
+            if (!win.IsVisible) return;
+            win.SetOcrText(ocrText);
             if (ocrText.Length == 0)
             {
                 win.ShowInfo("未识别到文字。可以重新框选，或在上方文本框手动输入英文后点击“重新翻译”。");
@@ -619,7 +670,8 @@ public partial class App : Application
         catch (Exception ex)
         {
             Logger.Error("截图翻译流程", ex);
-            ShowToast("截图翻译失败：" + ex.Message, 3.0);
+            if (win != null && win.IsVisible) win.ShowInfo("截图翻译失败：" + ex.Message);
+            else ShowToast("截图翻译失败：" + ex.Message, 3.0);
         }
         finally
         {
@@ -627,9 +679,9 @@ public partial class App : Application
         }
     }
 
-    private ScreenshotResultWindow OpenScreenshotResultWindow(string ocrText)
+    private ScreenshotResultWindow OpenScreenshotResultWindow(System.Drawing.Rectangle anchorPx)
     {
-        var win = new ScreenshotResultWindow(ocrText);
+        var win = new ScreenshotResultWindow(anchorPx);
         _screenshotResult = win;
         win.TranslateRequested += text => { _ = TranslateScreenshotAsync(win, text); };
         win.Closed += (_, _) =>
@@ -641,8 +693,6 @@ public partial class App : Application
                 _screenshotCts = null;
             }
         };
-        win.Show();
-        win.Activate();
         return win;
     }
 
@@ -718,6 +768,7 @@ public partial class App : Application
         try { _ball?.Close(); } catch { }
         try { _mouseHook?.Dispose(); } catch { }
         try { _keyboardHook?.Dispose(); } catch { }
+        try { _screenshotHotkey?.Dispose(); } catch { }
         try { _cache?.Save(); } catch { }
         try { _tray?.Dispose(); } catch { }
         try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
@@ -731,6 +782,7 @@ public partial class App : Application
         try { _ball?.Close(); } catch { }
         try { _mouseHook?.Dispose(); } catch { }
         try { _keyboardHook?.Dispose(); } catch { }
+        try { _screenshotHotkey?.Dispose(); } catch { }
         try { _tray?.Dispose(); } catch { }
         try { _singleInstanceMutex?.Dispose(); } catch { }
         base.OnExit(e);

@@ -77,6 +77,21 @@ public sealed class TrayIconManager : IDisposable
     {
         try
         {
+            // 单文件发布时 Assets 不会散落在 exe 旁边，优先从内嵌资源里读取多尺寸图标。
+            var res = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+            if (res?.Stream != null)
+            {
+                using var stream = res.Stream;
+                using var ms = new MemoryStream();
+                stream.CopyTo(ms);
+                ms.Position = 0;
+                return new Icon(ms);
+            }
+        }
+        catch { }
+
+        try
+        {
             string ico = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
             if (File.Exists(ico)) return new Icon(ico);
         }
