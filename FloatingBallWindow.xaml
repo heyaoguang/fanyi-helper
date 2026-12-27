@@ -11,22 +11,9 @@
                HorizontalAlignment="Center" VerticalAlignment="Center"
                Stretch="Uniform" SnapsToDevicePixels="True">
             <Image.Effect>
-                <DropShadowEffect BlurRadius="11" ShadowDepth="2" Direction="270" Opacity="0.32" Color="#000000"/>
+                <DropShadowEffect x:Name="BallShadow" BlurRadius="11" ShadowDepth="2" Direction="270"
+                                  Opacity="0.34" Color="#2563EB"/>
             </Image.Effect>
         </Image>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Margin="0,-1,0,0">
-            <TextBlock Text="译" FontSize="21" FontWeight="Bold" Foreground="White"
-                       HorizontalAlignment="Center" Margin="0,-2,0,-2">
-                <TextBlock.Effect>
-                    <DropShadowEffect BlurRadius="4" ShadowDepth="1" Direction="270" Opacity="0.5" Color="#001A0F"/>
-                </TextBlock.Effect>
-            </TextBlock>
-            <TextBlock x:Name="StateText" Text="开" FontSize="10" FontWeight="SemiBold" Foreground="#F2FFFFFF"
-                       HorizontalAlignment="Center">
-                <TextBlock.Effect>
-                    <DropShadowEffect BlurRadius="3" ShadowDepth="1" Direction="270" Opacity="0.5" Color="#001A0F"/>
-                </TextBlock.Effect>
-            </TextBlock>
-        </StackPanel>
     </Grid>
 </Window>
