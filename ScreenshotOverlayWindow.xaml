@@ -1,0 +1,31 @@
+<Window x:Class="FanyiHelper.ScreenshotOverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="框选截图"
+        WindowStyle="None" Background="Black"
+        ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True" ShowActivated="True"
+        WindowStartupLocation="Manual"
+        Loaded="Window_Loaded" SizeChanged="Window_SizeChanged" KeyDown="Window_KeyDown">
+    <Canvas x:Name="RootCanvas" Background="Transparent" Cursor="Cross"
+            MouseLeftButtonDown="RootCanvas_MouseLeftButtonDown"
+            MouseMove="RootCanvas_MouseMove"
+            MouseLeftButtonUp="RootCanvas_MouseLeftButtonUp"
+            MouseRightButtonDown="RootCanvas_MouseRightButtonDown">
+        <Image x:Name="BackdropImage" Stretch="Fill" IsHitTestVisible="False"/>
+        <Rectangle x:Name="DimTop" Fill="#99000000" IsHitTestVisible="False"/>
+        <Rectangle x:Name="DimBottom" Fill="#99000000" IsHitTestVisible="False"/>
+        <Rectangle x:Name="DimLeft" Fill="#99000000" IsHitTestVisible="False"/>
+        <Rectangle x:Name="DimRight" Fill="#99000000" IsHitTestVisible="False"/>
+        <Rectangle x:Name="SelectionBorder" Stroke="#FF3B82F6" StrokeThickness="2"
+                   Visibility="Collapsed" IsHitTestVisible="False"/>
+        <Border x:Name="SizeBadge" Background="#CC111827" CornerRadius="4" Padding="8,3"
+                Visibility="Collapsed" IsHitTestVisible="False">
+            <TextBlock x:Name="SizeText" Foreground="White" FontSize="12"/>
+        </Border>
+        <Border x:Name="HintBadge" Background="#CC111827" CornerRadius="8" Padding="14,8"
+                IsHitTestVisible="False">
+            <TextBlock Text="按住左键拖动框选要翻译的区域  ·  Esc / 右键取消"
+                       Foreground="White" FontSize="14"/>
+        </Border>
+    </Canvas>
+</Window>
