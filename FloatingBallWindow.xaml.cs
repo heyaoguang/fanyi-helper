@@ -107,9 +107,8 @@ public partial class FloatingBallWindow : Window
 
     public void UpdateState(bool enabled)
     {
+        // 阴影和透明留白已烘焙进 PNG，不再使用 WPF 矩形阴影，避免出现方形轮廓。
         BallImage.Source = enabled ? _ballOnImage : _ballOffImage;
-        BallShadow.Color = enabled ? Color.FromRgb(37, 99, 235) : Color.FromRgb(71, 85, 105);
-        BallShadow.Opacity = enabled ? 0.38 : 0.26;
         ToolTip = enabled
             ? "划词翻译：已开启\nF9：框选截图翻译\n左键单击：关闭划词翻译\n右键单击：框选截图翻译\n按住左键拖动：移动位置"
             : "划词翻译：已关闭\n左键单击：开启划词翻译\nF9：开启后可用于截图翻译\n右键单击：框选截图翻译\n按住左键拖动：移动位置";
